@@ -7,6 +7,7 @@ import Index from "./pages/Index";
 import Example from "./pages/Example";
 import CreateList from "./pages/CreateList";
 import MyList from "./pages/MyList";
+import GuestList from "./pages/GuestList";
 import ListSettings from "./pages/ListSettings";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -26,6 +27,7 @@ const App = () => (
           <Route path="/exemplo" element={<Example />} />
           <Route path="/criar-lista" element={<CreateList />} />
           <Route path="/minha-lista" element={<MyList />} />
+          <Route path="/lista/:listId?" element={<GuestList />} />
           <Route path="/configurar-lista" element={<ListSettings />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />

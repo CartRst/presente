@@ -21,12 +21,63 @@ const PixQRCode = ({ pixKey, pixKeyType, coupleName, amount }: PixQRCodeProps) =
   const [customAmount, setCustomAmount] = useState(amount?.toString() || "");
   const [showQRCode, setShowQRCode] = useState(false);
 
+  const validatePixData = (key: string, keyType: string): boolean => {
+    if (!key || key.trim() === '') {
+      alert('Chave Pix é obrigatória');
+      return false;
+    }
+
+    if (!keyType || !['email', 'cpf', 'phone', 'random'].includes(keyType)) {
+      alert('Tipo de chave Pix inválido');
+      return false;
+    }
+
+    // Validações específicas por tipo
+    switch (keyType) {
+      case 'email':
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(key)) {
+          alert('Email inválido');
+          return false;
+        }
+        break;
+      case 'cpf':
+        const cpfRegex = /^\d{11}$/;
+        if (!cpfRegex.test(key.replace(/\D/g, ''))) {
+          alert('CPF deve ter 11 dígitos');
+          return false;
+        }
+        break;
+      case 'phone':
+        const phoneRegex = /^\d{10,11}$/;
+        if (!phoneRegex.test(key.replace(/\D/g, ''))) {
+          alert('Telefone deve ter 10 ou 11 dígitos');
+          return false;
+        }
+        break;
+      case 'random':
+        if (key.length !== 32) {
+          alert('Chave aleatória deve ter 32 caracteres');
+          return false;
+        }
+        break;
+    }
+
+    return true;
+  };
+
   const generatePixQRCode = async () => {
+    if (!validatePixData(pixKey, pixKeyType)) {
+      return;
+    }
+
     setIsGenerating(true);
     
     try {
       // Gerar payload do Pix (formato EMV QR Code)
       const pixPayload = generatePixPayload(pixKey, pixKeyType, customAmount);
+      
+      console.log('Payload Pix gerado:', pixPayload); // Debug log
       
       // Gerar QR Code
       const qrCodeUrl = await QRCode.toDataURL(pixPayload, {
@@ -42,7 +93,7 @@ const PixQRCode = ({ pixKey, pixKeyType, coupleName, amount }: PixQRCodeProps) =
       setShowQRCode(true);
     } catch (error) {
       console.error("Erro ao gerar QR Code:", error);
-      alert("Erro ao gerar QR Code. Tente novamente.");
+      alert("Erro ao gerar QR Code. Verifique os dados do Pix e tente novamente.");
     } finally {
       setIsGenerating(false);
     }
@@ -50,39 +101,78 @@ const PixQRCode = ({ pixKey, pixKeyType, coupleName, amount }: PixQRCodeProps) =
 
   const generatePixPayload = (key: string, keyType: string, amount?: string): string => {
     // Formato EMV QR Code para Pix
-    const payload = [
-      "000201", // Payload Format Indicator
-      "010212", // Point of Initiation Method
-      "26580014br.gov.bcb.pix", // Global Unique Identifier
-      "52040000", // Merchant Category Code
-      "5303986", // Transaction Currency (BRL)
-      amount ? `5406${amount.replace('.', '').padStart(6, '0')}` : "", // Transaction Amount
-      "5802BR", // Country Code
-      "5913" + coupleName.substring(0, 25), // Merchant Name
-      "6001" + keyType.charAt(0).toUpperCase(), // Merchant City
-      `62070503${keyType}${key.length.toString().padStart(2, '0')}${key}`, // Additional Data Field Template
-      "6304" // CRC16
-    ].join("");
+    const pixKeyTypeMap: { [key: string]: string } = {
+      email: "01",
+      cpf: "02", 
+      phone: "03",
+      random: "04"
+    };
 
-    // Calcular CRC16 (simplificado)
+    // Construir o payload Pix corretamente
+    let payload = "000201"; // Payload Format Indicator
+    
+    // Point of Initiation Method (12 = QR Code dinâmico)
+    payload += "010212";
+    
+    // Global Unique Identifier (br.gov.bcb.pix)
+    payload += "26580014br.gov.bcb.pix";
+    
+    // Merchant Category Code (0000 = sem categoria específica)
+    payload += "52040000";
+    
+    // Transaction Currency (986 = BRL)
+    payload += "5303986";
+    
+    // Transaction Amount (se fornecido)
+    if (amount && parseFloat(amount) > 0) {
+      const amountStr = parseFloat(amount).toFixed(2).replace('.', '');
+      payload += `54${amountStr.length.toString().padStart(2, '0')}${amountStr}`;
+    }
+    
+    // Country Code (BR)
+    payload += "5802BR";
+    
+    // Merchant Name (nome do casal, limitado a 25 caracteres)
+    const merchantName = coupleName.substring(0, 25);
+    payload += `59${merchantName.length.toString().padStart(2, '0')}${merchantName}`;
+    
+    // Merchant City (cidade padrão, você pode personalizar)
+    const merchantCity = "SAO PAULO"; // Cidade padrão, pode ser configurável
+    payload += `60${merchantCity.length.toString().padStart(2, '0')}${merchantCity}`;
+    
+    // Additional Data Field Template
+    payload += "62070503";
+    
+    // Pix Key Type and Value
+    const pixKeyTypeCode = pixKeyTypeMap[keyType] || "01";
+    payload += `${pixKeyTypeCode}${key.length.toString().padStart(2, '0')}${key}`;
+    
+    // CRC16 placeholder
+    payload += "6304";
+    
+    // Calcular CRC16
     const crc = calculateCRC16(payload);
     return payload + crc;
   };
 
   const calculateCRC16 = (data: string): string => {
-    // Implementação simplificada do CRC16
+    // Implementação do CRC16-CCITT (0xFFFF)
     let crc = 0xFFFF;
+    
     for (let i = 0; i < data.length; i += 2) {
       const byte = parseInt(data.substr(i, 2), 16);
       crc ^= byte << 8;
+      
       for (let j = 0; j < 8; j++) {
         if (crc & 0x8000) {
           crc = (crc << 1) ^ 0x1021;
         } else {
           crc <<= 1;
         }
+        crc &= 0xFFFF; // Manter 16 bits
       }
     }
+    
     return (crc & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
   };
 
