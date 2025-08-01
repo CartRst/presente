@@ -8,25 +8,27 @@ import { Heart, ArrowLeft, ShoppingCart, CreditCard, QrCode, ExternalLink, Gift,
 import { useNavigate, useParams } from "react-router-dom";
 import { useState, useEffect } from "react";
 import PixQRCode from "@/components/PixQRCode";
+import { publicService } from "@/services/weddingService";
+import { User as WeddingCouple, Gift as SupabaseGift } from "@/lib/supabase";
 
 interface Gift {
-  id: number;
+  id: string;
   name: string;
-  description: string;
+  description?: string;
   price: number;
-  image: string;
+  image_url?: string;
   category: string;
   reserved: boolean;
-  purchaseLink?: string;
+  purchase_link?: string;
   store?: string;
 }
 
 interface ListData {
-  coupleName: string;
-  weddingDate: string;
-  description: string;
-  pixKey: string;
-  pixKeyType: string;
+  couple_name: string;
+  wedding_date: string;
+  description?: string;
+  pix_key: string;
+  pix_key_type: string;
 }
 
 interface GuestInfo {
@@ -48,48 +50,67 @@ const GuestList = () => {
     message: ''
   });
 
-  // Carregar dados da lista (simulado - em produção viria do banco)
+  // Carregar dados da lista do banco de dados
   useEffect(() => {
-    // Simular carregamento de dados
-    setTimeout(() => {
-      // Se for a lista de exemplo, usar dados de demonstração
-      if (listId === 'exemplo') {
+    const loadData = async () => {
+      try {
+        setLoading(true);
+        
+        // Determinar o nome do casal baseado no listId
+        let coupleName = 'Teste & Exemplo'; // padrão
+        
+        if (listId === 'exemplo') {
+          coupleName = 'Teste & Exemplo';
+        } else if (listId) {
+          // Converter o listId de volta para o nome do casal
+          coupleName = listId.replace(/-/g, ' ');
+        }
+        
+        // Carregar dados reais do banco
+        const { couple, gifts } = await publicService.getPublicList(coupleName);
+        
+        setListData(couple);
+        setGifts(gifts);
+        
+      } catch (error) {
+        console.error('Erro ao carregar dados:', error);
+        // Fallback para dados de exemplo se der erro
         const exampleListData: ListData = {
-          coupleName: "Maria & João",
-          weddingDate: "2024-12-15",
+          couple_name: "Maria & João",
+          wedding_date: "2024-12-15",
           description: "Nossa lista de presentes para celebrar nossa união. Cada presente é um pedaço do nosso sonho!",
-          pixKey: "maria.joao@email.com",
-          pixKeyType: "email"
+          pix_key: "maria.joao@email.com",
+          pix_key_type: "email"
         };
         
         const exampleGifts: Gift[] = [
           {
-            id: 1,
+            id: "1",
             name: "Jogo de Panelas Tramontina",
             description: "Jogo completo de panelas antiaderente, 5 peças",
             price: 299.90,
-            image: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=400&h=300&fit=crop",
+            image_url: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=400&h=300&fit=crop",
             category: "Cozinha",
             reserved: false,
-            purchaseLink: "https://www.magazineluiza.com.br/jogo-panelas-tramontina/",
+            purchase_link: "https://www.magazineluiza.com.br/jogo-panelas-tramontina/",
             store: "Magazine Luiza"
           },
           {
-            id: 2,
+            id: "2",
             name: "Roupão de Banho",
             description: "Roupão de algodão macio, tamanho único",
             price: 89.90,
-            image: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=400&h=300&fit=crop",
+            image_url: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=400&h=300&fit=crop",
             category: "Quarto",
             reserved: false,
             store: "Americanas"
           },
           {
-            id: 3,
+            id: "3",
             name: "Vaso Decorativo",
             description: "Vaso de cerâmica para plantas, 30cm",
             price: 45.00,
-            image: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=400&h=300&fit=crop",
+            image_url: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=400&h=300&fit=crop",
             category: "Decoração",
             reserved: false
           }
@@ -97,7 +118,13 @@ const GuestList = () => {
         
         setListData(exampleListData);
         setGifts(exampleGifts);
-      } else {
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    loadData();
+  }, [listId]);
         // Carregar dados reais do localStorage
         const savedListData = localStorage.getItem('weddingListData');
         const savedGifts = localStorage.getItem('weddingGifts');
